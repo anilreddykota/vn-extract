@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Expressway Toll System - Live Monitor</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #667eea;
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .panel {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .panel h2 {
+            color: #667eea;
+            font-size: 1.3em;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        #camera-section {
+            grid-column: 1 / 2;
+        }
+
+        #events-section {
+            grid-column: 2 / 2;
+        }
+
+        #video-container {
+            position: relative;
+            background: #000;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+
+        #video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        #stream-img {
+            width: 100%;
+            height: auto;
+            display: none;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #e53e3e;
+        }
+
+        .btn-success {
+            background: #48bb78;
+            color: white;
+        }
+
+        .btn-success:hover {
+            background: #38a169;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .upload-section, .camera-controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .upload-section h3, .camera-controls h3 {
+            margin: 0 0 10px 0;
+            color: #333;
+            font-size: 1.1em;
+        }
+
+        #image-upload {
+            width: 100%;
+            padding: 10px;
+            border: 2px dashed #667eea;
+            border-radius: 5px;
+            background: rgba(102, 126, 234, 0.05);
+            margin-bottom: 10px;
+            cursor: pointer;
+        }
+
+        #image-upload:hover {
+            border-color: #5568d3;
+            background: rgba(102, 126, 234, 0.1);
+        }
+
+        #upload-preview {
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        #upload-preview img {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 5px;
+            border: 2px solid #ddd;
+        }
+
+        select, input {
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+
+        #events-list {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .event-item {
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            border-left: 4px solid #667eea;
+            background: #f7fafc;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .event-item.entry {
+            border-left-color: #48bb78;
+        }
+
+        .event-item.exit {
+            border-left-color: #f56565;
+        }
+
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .plate-text {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #2d3748;
+        }
+
+        .event-badge {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .badge-entry {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .badge-exit {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .event-details {
+            font-size: 0.9em;
+            color: #4a5568;
+        }
+
+        .event-details div {
+            margin-bottom: 3px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        .status-connected {
+            background: #48bb78;
+        }
+
+        .status-disconnected {
+            background: #f56565;
+        }
+
+        #connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            background: white;
+            border-radius: 5px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+        }
+
+        .no-events {
+            text-align: center;
+            padding: 40px;
+            color: #a0aec0;
+        }
+
+        @media (max-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+
+            #camera-section, #events-section {
+                grid-column: 1 / 2;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="connection-status">
+        <span class="status-indicator status-disconnected" id="status-dot"></span>
+        <span id="status-text">Disconnected</span>
+    </div>
+
+    <div class="container">
+        <header>
+            <h1>🚗 Expressway Toll System</h1>
+            <p class="subtitle">Real-time ANPR Detection & Toll Collection Monitor</p>
+        </header>
+
+        <div class="main-grid">
+            <div class="panel" id="camera-section">
+                <h2>📹 Camera Feed</h2>
+                <div id="video-container">
+                    <video id="video" autoplay playsinline></video>
+                    <img id="stream-img" />
+                    <canvas id="canvas" style="display: none;"></canvas>
+                </div>
+                
+                <div class="controls">
+                    <select id="gate-select">
+                        <option value="">Select Gate...</option>
+                        <option value="GATE_KA01">Bangalore Entry</option>
+                        <option value="GATE_KA02">Mysore Exit</option>
+                        <option value="GATE_MH01">Mumbai Entry</option>
+                        <option value="GATE_MH02">Pune Exit</option>
+                        <option value="GATE_DL01">Delhi Entry</option>
+                        <option value="GATE_UP01">Noida Exit</option>
+                    </select>
+                </div>
+                
+                <div class="upload-section">
+                    <h3>📁 Upload Vehicle Image</h3>
+                    <input type="file" id="image-upload" accept="image/*" />
+                    <button class="btn btn-success" id="upload-btn" disabled>Detect Plates in Image</button>
+                    <div id="upload-preview"></div>
+                </div>
+                
+                <div class="camera-controls">
+                    <h3>📷 Live Camera</h3>
+                    <button class="btn btn-primary" id="start-camera">Start Camera</button>
+                    <button class="btn btn-danger" id="stop-camera" disabled>Stop Camera</button>
+                    <button class="btn btn-success" id="capture-frame" disabled>Capture Frame</button>
+                </div>
+
+                <div id="capture-status"></div>
+            </div>
+
+            <div class="panel" id="events-section">
+                <h2>📊 Live Detection Events</h2>
+                <div id="events-list">
+                    <div class="no-events">Waiting for detections...</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" id="total-detections">0</div>
+                <div class="stat-label">Total Detections</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="total-entries">0</div>
+                <div class="stat-label">Entries Today</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="total-exits">0</div>
+                <div class="stat-label">Exits Today</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="total-revenue">₹0</div>
+                <div class="stat-label">Revenue Today</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/live.js"></script>
+</body>
+</html>
